@@ -42,4 +42,15 @@ final class AppDIContainer {
         
         return CryptoMarketViewModel(fetchUseCase: fetchUseCase, toggleFavoriteUseCase: toggleFavoriteUseCase)
     }
+    
+    //MARK: Feature Factories: CryptoDetail
+    func makeCryptoDetailViewModel(coinID: String) -> CryptoDetailViewModel {
+        let repository = CryptoDetailRepository(httpClient: httpClient)
+        let fetchChartUseCase = FetchMarketChartUseCase(repository: repository)
+        
+        return CryptoDetailViewModel(
+            coinID: coinID,
+            fetchMarketChartUseCase: fetchChartUseCase
+        )
+    }
 }

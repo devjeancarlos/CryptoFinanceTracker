@@ -23,7 +23,10 @@ struct CryptoFinanceTrackerApp: App {
     
     var body: some Scene {
         WindowGroup {
-            CryptoMarketView(viewModel: marketViewModel)
+            CryptoMarketView(viewModel: marketViewModel, marketDetailViewModel: { coinID in
+                container.makeCryptoDetailViewModel(coinID: coinID)
+            }
+            )
         }
     }
 }

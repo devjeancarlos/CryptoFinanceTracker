@@ -38,7 +38,7 @@ public struct CryptoMarketRepository: CryptoMarketRepositoryProtocol {
         } catch let error as NetworkError where error == .noInternetConnection || error == .rateLimitExceeded {
             //Offline callback: if there is no network or CoinGecko blocked me with HTTP 429, I read the cache
             let cachedCoins = try await localDataSource.fetchCachedCoins()
-            if !currency.isEmpty {
+            if !cachedCoins.isEmpty {
                 return cachedCoins
             }
             

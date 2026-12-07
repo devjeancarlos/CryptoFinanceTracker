@@ -8,8 +8,8 @@
 import Foundation
 
 ///Pure entity of business rule
-///Conforms to 'Identifiable' for SwiftUI, and 'Sendable' to cross asynchronous threads
-nonisolated public struct Coin: Identifiable, Sendable, Equatable {
+///Conforms to 'Identifiable' for SwiftUI, and 'Sendable' to cross asynchronous threads and Hashable to navigate in SwiftUI
+nonisolated public struct Coin: Identifiable, Sendable, Equatable, Hashable {
     public let id: String
     public let symbol: String
     public let name: String
