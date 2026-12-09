@@ -14,9 +14,9 @@ struct CryptoDetailView<ViewModel: CryptoDetailViewModelProtocol>: View {
     let coin: Coin
     @StateObject private var viewModel: ViewModel
     
-    init(coin: Coin, viewModel: @autoclosure @escaping () -> ViewModel) {
+    init(coin: Coin, viewModel: ViewModel) {
         self.coin = coin
-        _viewModel = StateObject(wrappedValue: viewModel())
+        _viewModel = StateObject(wrappedValue: viewModel)
     }
     
     var body: some View {
@@ -65,7 +65,7 @@ struct CryptoDetailView<ViewModel: CryptoDetailViewModelProtocol>: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(.secondary)
                 
-                Text(coin.currentPrice, format: .currency(code: "USD"))
+                Text(coin.currentPrice, format: .currency(code: viewModel.currency.uppercased()))
                     .font(.title)
                     .fontWeight(.bold)
                     .monospacedDigit()
@@ -90,11 +90,24 @@ struct CryptoDetailView<ViewModel: CryptoDetailViewModelProtocol>: View {
     @ViewBuilder
     private var chartSection: some View {
         switch viewModel.state {
-        case .idle, .loading:
-            ProgressView("Loading history...")
-                .frame(maxWidth: .infinity)
+        case .idle:
+            Color.clear
                 .frame(height: 260)
-            
+        case .loading(let previousPoints):
+            //If I've previous data, I show the chart with a floating spinner
+            if let previousPoints, !previousPoints.isEmpty {
+                performanceChart(points: previousPoints)
+                    .overlay(alignment: .top) {
+                        ProgressView()
+                            .padding(8)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .padding(.top, 8)
+                    }
+            } else {
+                ProgressView("Loading history...")
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 260)
+            }
         case .success(let points):
             performanceChart(points: points)
             
@@ -145,7 +158,7 @@ struct CryptoDetailView<ViewModel: CryptoDetailViewModelProtocol>: View {
                     AxisGridLine()
                     AxisValueLabel {
                         if let price = value.as(Double.self) {
-                            Text(price, format: .currency(code: "USD").precision(.fractionLength(0...2)))
+                            Text(price, format: .currency(code: viewModel.currency.uppercased()).precision(.fractionLength(0...2)))
                                 .font(.caption2)
                         }
                     }

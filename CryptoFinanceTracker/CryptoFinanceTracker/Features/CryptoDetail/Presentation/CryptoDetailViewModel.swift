@@ -13,6 +13,8 @@ import Combine
 public protocol CryptoDetailViewModelProtocol: ObservableObject {
     var state: ViewState<[PricePoint]> { get }
     var selectedRange: ChartTimeRange { get }
+    var currency: String { get } //So that the UIformats the price correctly
+    
     func loadChart(currency: String)
     func selectRange(_ range: ChartTimeRange)
     func cancelTask()
@@ -20,7 +22,7 @@ public protocol CryptoDetailViewModelProtocol: ObservableObject {
 
 extension CryptoDetailViewModelProtocol {
     public func loadChart() {
-        loadChart(currency: "usd")
+        loadChart(currency: currency)
     }
 }
 
@@ -28,6 +30,7 @@ extension CryptoDetailViewModelProtocol {
 public final class CryptoDetailViewModel: CryptoDetailViewModelProtocol {
     @Published public private(set) var state: ViewState<[PricePoint]> = .idle
     @Published public var selectedRange: ChartTimeRange = .sevenDays
+    @Published public private(set) var currency: String = "usd"
     
     private let coinID: String
     private let fetchMarketChartUseCase: any FetchMarketChartUseCaseProtocol
@@ -39,44 +42,65 @@ public final class CryptoDetailViewModel: CryptoDetailViewModelProtocol {
     }
     
     public func loadChart(currency: String = "usd") {
-        cancelTask()
-        state = .loading()
+        self.currency = currency
         let targetRange = selectedRange
         
+        let previousPoints: [PricePoint]? = switch state {
+        case .success(let points): points
+        case .loading(let previous): previous
+        default: nil
+        }
+        
+        cancelTask()
+        state = .loading(previous: previousPoints)
+        
+        let useCase = fetchMarketChartUseCase
+        let coinID = self.coinID
+        
         currentTask = Task { [weak self] in
-            guard let self else { return }
+            let result = await Self.performFetch(using: useCase, coindID: coinID, currency: currency, days: targetRange)
             
-            do {
-                let chart = try await fetchMarketChartUseCase.execute(coinID: coinID, currency: currency, days: targetRange)
-                
-                try Task.checkCancellation()
-                
-                if chart.isEmpty {
-                    self.state = .error("No historical data available for this period")
-                } else {
-                    self.state = .success(chart)
-                }
-            } catch is CancellationError {
-                //Silent cooperative cancellation when changing range or leaving the view
-                return
-            } catch let networkError as NetworkError {
-                guard !Task.isCancelled else { return }
-                self.state = .error(networkError.errorDescription ?? "Error laoding the chart")
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.state = .error("Unexpected error: \(error.localizedDescription)")
-            }
+            guard !Task.isCancelled, let self else { return }
+            
+            applyFetchResults(result)
         }
     }
     
     public func selectRange(_ range: ChartTimeRange) {
         guard selectedRange != range else { return }
         selectedRange = range
-        loadChart()
+        loadChart(currency: self.currency)
     }
     
     public func cancelTask() {
         currentTask?.cancel()
         currentTask = nil
+    }
+    
+    //MARK: Private helpers
+    ///Static method to run await suspension without strongly retaining self
+    private static func performFetch(using useCase: any FetchMarketChartUseCaseProtocol, coindID: String, currency: String, days: ChartTimeRange) async -> Result<[PricePoint], Error> {
+        do {
+            let chart = try await useCase.execute(coinID: coindID, currency: currency, days: days)
+            try Task.checkCancellation()
+            return .success(chart)
+        } catch {
+            return .failure(error)
+        }
+    }
+    
+    private func applyFetchResults(_ result: Result<[PricePoint], Error>) {
+        switch result {
+        case .success(let points):
+            self.state = points.isEmpty ? .error("No historical data available for this period") : .success(points)
+            
+        case .failure(is CancellationError):
+            //Silent cooperative cancellation when changing range or leaving the view
+            return
+        case .failure(let networkError as NetworkError):
+            self.state = .error(networkError.errorDescription ?? "Error laoding the chart")
+        case .failure(let error):
+            self.state = .error("Unexpected error: \(error.localizedDescription)")
+        }
     }
 }
