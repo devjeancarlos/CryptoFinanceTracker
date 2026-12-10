@@ -191,4 +191,9 @@ public final class CryptoMarketViewModel: CryptoMarketViewModelProtocol {
             isFavorite: isFavorite
         )
     }
+    
+    //Doublesafeguard: one with the view's .onDisappear() and another here to cancel network requests in case a navigation bug occurs, or memory test
+    deinit {
+        currentTask?.cancel()
+    }
 }
